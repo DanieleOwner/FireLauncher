@@ -312,6 +312,33 @@ def download_trailer(youtube_key, folder, cfg):
         os.replace(tmp, target)
 
 
+KEEP = ".keep"  # suffisso del trailer messo da parte mentre provo a sostituirlo
+
+
+def set_aside(folder):
+    """Sposta video e audio attuali su <nome>.keep e restituisce i percorsi originali."""
+    kept = []
+    for name in ("video.mp4", "audio.m4a"):
+        p = os.path.join(folder, name)
+        if os.path.exists(p):
+            os.replace(p, p + KEEP)
+            kept.append(p)
+    return kept
+
+
+def left_aside(folder):
+    """File messi da parte e mai ripristinati (il servizio si e' fermato durante una sostituzione)."""
+    return [os.path.join(folder, n) for n in ("video.mp4", "audio.m4a")
+            if os.path.exists(os.path.join(folder, n + KEEP))]
+
+
+def put_back(kept):
+    """Rimette al loro posto i file messi da parte, sopra eventuali download a meta'."""
+    for p in kept:
+        if os.path.exists(p + KEEP):
+            os.replace(p + KEEP, p)
+
+
 def is_bot_block(error):
     """True se yt-dlp e' stato respinto dal controllo anti-bot di YouTube ("Sign in to confirm you're not a bot")."""
     text = str(error)
@@ -397,6 +424,7 @@ def _refresh():
             if mid in done or mid in nope or per_bucket_count.get(bucket, 0) >= cfg["per_bucket"]:
                 continue
             folder = os.path.join(MEDIA, str(mid))
+            put_back(left_aside(folder))  # resti di una sostituzione interrotta a meta'
             meta = read_meta(folder) if is_complete(folder) else None
             if meta is not None and italian_pass:
                 update_popularity(folder, meta, m.get("popularity"))
@@ -439,6 +467,9 @@ def _refresh():
                     continue
                 os.makedirs(folder, exist_ok=True)
                 marker = os.path.join(folder, "source.txt")
+                # Se sto sostituendo un trailer che funziona (inglese -> italiano), lo metto da parte:
+                # se il download nuovo fallisce lo rimetto al suo posto invece di perdere il film.
+                kept = set_aside(folder) if meta is not None else []
                 trailer, last_error = None, None
                 # Alcuni video non sono disponibili (bloccati, privati): provo il prossimo trailer in classifica.
                 for opt in options:
@@ -456,8 +487,17 @@ def _refresh():
                         with open(marker, "w") as f:
                             f.write(opt["key"])
                 if trailer is None:
-                    shutil.rmtree(folder, ignore_errors=True)
+                    if kept:
+                        put_back(kept)
+                        with open(marker, "w") as f:
+                            f.write(current)
+                        accept(mid, bucket)  # resta in elenco con il trailer di prima
+                    else:
+                        shutil.rmtree(folder, ignore_errors=True)
                     raise last_error or RuntimeError("nessun trailer scaricabile")
+                for p in kept:
+                    if os.path.exists(p + KEEP):
+                        os.remove(p + KEEP)
                 with open(marker, "w") as f:
                     f.write(trailer["key"])
                 fetch_file(IMG + "/w1280" + d["backdrop_path"], os.path.join(folder, "backdrop.jpg"))
