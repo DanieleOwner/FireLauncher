@@ -45,7 +45,7 @@ Updates: the published APK checks GitHub once a day; when a new version is out, 
 - Background that follows the selected movie.
 
 **Trailers**
-- Carousel of movies released within a configurable window (default: 18 to 6 months ago), sorted by popularity. When the window holds more trailers than the carousel shows, a different set is drawn every day, with the most popular movies more likely to appear.
+- Carousel of movies released within a configurable window (default: 18 to 6 months ago), sorted by popularity. When the window holds more trailers than the carousel shows, a different set is drawn every day, with the most popular movies more likely to appear. In settings you can order the carousel by popularity, by release date (newest first) or shuffled daily.
 - Italian trailers first: the NAS prefers movies that have an Italian trailer, downloads the Italian version when it exists and re-checks English-only ones weekly. In settings you can show Italian trailers first, Italian only, or any language.
 - Title, plot, genres, runtime and rating from TMDB, in Italian by default.
 - Playback in the small preview window or full screen.
@@ -136,7 +136,16 @@ The service:
 - keeps up to **1000 trailers**: 125 for each of the 8 three-month windows over the last 24 months, taken from TMDB's most popular movies worldwide in that window, giving priority to those with an Italian trailer;
 - downloads 1080p H.264 video and audio as separate files, so no ffmpeg is needed (the player merges them);
 - uses about 30 MB per trailer;
+- realigns each movie's popularity with TMDB every night, so the order follows what is popular now;
+- downloads at most 60 new trailers per run (`max_new_per_night`) and stops for the night after 3 consecutive YouTube anti-bot refusals (`block_after`): retrying hundreds of times only keeps the block alive;
 - logs to `logs/agent.log`.
+
+**If YouTube answers "Sign in to confirm you're not a bot"** (it happens on shared or flagged home IPs), give the service an account and a JavaScript interpreter:
+
+- `config/youtube-cookies.txt`: the cookies of a YouTube account in Netscape format. Use a throwaway account, export them from a private window as the [yt-dlp wiki](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies) explains, and keep the file private (`chmod 600`). Never commit it.
+- `tools/qjs`: [QuickJS-NG](https://github.com/quickjs-ng/quickjs/releases) for your CPU (`qjs-linux-aarch64` on ARM Synology models), made executable. With an account, yt-dlp must solve a JavaScript challenge; QuickJS is small enough for a low-memory NAS and takes about a minute per file.
+
+Both are optional and picked up automatically when present.
 
 HTTP endpoints:
 

@@ -62,6 +62,8 @@ DEFAULTS = {
     "refresh_hour": 4,          # ora dell'aggiornamento notturno
     "ytdlp_update_days": 3,     # ogni quanti giorni aggiornare yt-dlp
     "italian_recheck_days": 7,  # ogni quanti giorni cercare il trailer italiano per chi ha quello inglese
+    "block_after": 3,           # rifiuti anti-bot di YouTube di fila dopo i quali smetto di scaricare per quel giro
+    "max_new_per_night": 60,    # tetto ai download di un giro: troppi insieme fanno scattare il blocco di YouTube
 }
 
 TMDB = "https://api.themoviedb.org/3"
@@ -268,6 +270,24 @@ def ytdlp_update(cfg):
         f.write(str(time.time()))
 
 
+def ytdlp_auth():
+    """
+    Cookie di un account YouTube, se ci sono: config/youtube-cookies.txt (formato Netscape).
+    Servono quando YouTube respinge l'indirizzo di casa con "Sign in to confirm you're not a bot".
+    Meglio un account creato apposta: uno usato per scaricare in automatico puo' essere limitato.
+    yt-dlp riscrive il file per tenerlo aggiornato, quindi deve restare scrivibile.
+    """
+    cookies = os.path.join(CONFIG_DIR, "youtube-cookies.txt")
+    args = ["--cookies", cookies] if os.path.exists(cookies) else []
+    # Con un account collegato YouTube chiede di risolvere una prova in JavaScript: a yt-dlp serve
+    # un interprete. tools/qjs e' QuickJS-NG (github.com/quickjs-ng/quickjs, qjs-linux-<cpu>):
+    # piccolo e leggero, adatto a un NAS con poca memoria. Ogni prova richiede circa un minuto.
+    qjs = os.path.join(TOOLS, "qjs")
+    if os.path.exists(qjs):
+        args += ["--js-runtimes", "quickjs:" + qjs]
+    return args
+
+
 def download_trailer(youtube_key, folder, cfg):
     url = "https://www.youtube.com/watch?v=" + youtube_key
     h = cfg["max_height"]
@@ -282,14 +302,20 @@ def download_trailer(youtube_key, folder, cfg):
         tmp = target + ".part-dl"
         if os.path.exists(tmp):
             os.remove(tmp)  # resto di un download interrotto: yt-dlp lo prenderebbe per completo
-        r = run([YTDLP, "-q", "--no-warnings", "--no-playlist", "--no-part",
-                 "-f", fmt, "-o", tmp, url], 900)
+        r = run([YTDLP, "-q", "--no-warnings", "--no-playlist", "--no-part"] + ytdlp_auth() +
+                ["-f", fmt, "-o", tmp, url], 900)
         if r.returncode != 0 or not os.path.exists(tmp):
             for leftover in (tmp,):
                 if os.path.exists(leftover):
                     os.remove(leftover)
             raise RuntimeError("yt-dlp: " + (r.stdout or "").strip()[-300:])
         os.replace(tmp, target)
+
+
+def is_bot_block(error):
+    """True se yt-dlp e' stato respinto dal controllo anti-bot di YouTube ("Sign in to confirm you're not a bot")."""
+    text = str(error)
+    return "not a bot" in text or "cookies for the authentication" in text or "--cookies" in text
 
 
 def fetch_file(url, target):
@@ -349,6 +375,7 @@ def _refresh():
     prefs = load_prefs()
     nope = set(prefs["nope"])
     keep, done, failed, added = set(), set(), 0, 0
+    blocked, postponed = 0, 0   # rifiuti anti-bot di fila; download rimandati al prossimo giro
     per_bucket_count = {}
     details_cache = {}
 
@@ -399,7 +426,17 @@ def _refresh():
                     if not has_italian or options[0]["key"] == current or meta.get("lang") == "it":
                         accept(mid, bucket)
                         continue
+                    if blocked >= cfg["block_after"] or added >= cfg["max_new_per_night"]:
+                        accept(mid, bucket)  # tengo il trailer che ho: quello italiano al prossimo giro
+                        postponed += 1
+                        continue
                     log.info("Trailer italiano disponibile per %s: lo scarico", d.get("title"))
+                elif blocked >= cfg["block_after"] or added >= cfg["max_new_per_night"]:
+                    # YouTube sta rifiutando, o per stanotte ho gia' scaricato abbastanza: insistere
+                    # allunga solo il blocco. Riprovo al prossimo giro.
+                    done.add(mid)
+                    postponed += 1
+                    continue
                 os.makedirs(folder, exist_ok=True)
                 marker = os.path.join(folder, "source.txt")
                 trailer, last_error = None, None
@@ -429,8 +466,15 @@ def _refresh():
                 done.add(mid)
                 failed += 1
                 log.warning("Film %s (%s) saltato: %s", mid, m.get("title"), e)
+                if is_bot_block(e):
+                    blocked += 1
+                    if blocked == cfg["block_after"]:
+                        log.warning("YouTube chiede l'accesso (blocco anti-bot): per questo giro non scarico altro")
+                else:
+                    blocked = 0
                 continue
 
+            blocked = 0
             base = "media/%d/" % mid
             accept(mid, bucket)
             write_json(os.path.join(folder, "meta.json"), {
@@ -455,8 +499,8 @@ def _refresh():
 
     removed = cleanup(keep)
     write_manifest()
-    log.info("Fatto in %ds: %d trailer (%d nuovi), %d saltati, %d cartelle rimosse",
-             time.time() - started, len(keep), added, failed, removed)
+    log.info("Fatto in %ds: %d trailer (%d nuovi), %d saltati, %d rimandati, %d cartelle rimosse",
+             time.time() - started, len(keep), added, failed, postponed, removed)
 
 
 def bucket_of(release_date, cfg):

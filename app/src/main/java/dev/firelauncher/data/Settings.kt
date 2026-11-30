@@ -11,6 +11,9 @@ enum class PlayMode { WINDOW, FULLSCREEN }
 /** Quali trailer mostrare in base alla lingua. */
 enum class TrailerLanguage { ITALIAN_FIRST, ITALIAN_ONLY, ANY }
 
+/** In che ordine compaiono i trailer nello slider: i più popolari, i più recenti, o mescolati ogni giorno. */
+enum class TrailerOrder { POPULARITY, DATE, SHUFFLE }
+
 /** Lingua dell'interfaccia del launcher (titoli e trame restano quelli di TMDB). */
 enum class UiLanguage { IT, EN }
 
@@ -37,6 +40,7 @@ data class LauncherSettings(
     /** Pacchetti delle app in home, nell'ordine in cui compaiono. */
     val favorites: List<String> = Apps.FAVORITES,
     val trailerLanguage: TrailerLanguage = TrailerLanguage.ITALIAN_FIRST,
+    val trailerOrder: TrailerOrder = TrailerOrder.POPULARITY,
     val uiLanguage: UiLanguage = UiLanguage.IT,
 ) {
     val hasWeatherPlace: Boolean get() = !weatherLat.isNaN() && !weatherLon.isNaN()
@@ -76,6 +80,7 @@ class SettingsStore(context: Context) {
             .putString("weatherLon", next.weatherLon.toString())
             .putString("favorites", next.favorites.joinToString(","))
             .putString("trailerLanguage", next.trailerLanguage.name)
+            .putString("trailerOrder", next.trailerOrder.name)
             .putString("uiLanguage", next.uiLanguage.name)
             .apply()
     }
@@ -101,6 +106,8 @@ class SettingsStore(context: Context) {
                 ?.split(',')?.filter { it.isNotBlank() } ?: d.favorites,
             trailerLanguage = runCatching { TrailerLanguage.valueOf(prefs.getString("trailerLanguage", null)!!) }
                 .getOrDefault(d.trailerLanguage),
+            trailerOrder = runCatching { TrailerOrder.valueOf(prefs.getString("trailerOrder", null)!!) }
+                .getOrDefault(d.trailerOrder),
             uiLanguage = runCatching { UiLanguage.valueOf(prefs.getString("uiLanguage", null)!!) }
                 .getOrDefault(d.uiLanguage),
         ).sanitized()

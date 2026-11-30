@@ -286,6 +286,8 @@ class TrailerRepository(context: Context) {
         private const val TAG = "Trailers"
         private const val REFRESH_EVERY_MS = 30 * 60 * 1000L
         private const val CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000L
+        /** Rende l'ordine mescolato indipendente dai numeri usati per l'estrazione. */
+        private const val ORDER_SALT = 0x5bd1e995
 
         /**
          * Le preferenze dell'app (sincronizzate col NAS) sono l'unica fonte: niente ripiego sul flag
@@ -306,7 +308,10 @@ class TrailerRepository(context: Context) {
             watchlist: Boolean,
             today: Calendar = Calendar.getInstance(),
         ): List<Trailer> {
-            if (watchlist) return items.filter { prefs[it.id] != Pref.NOPE && isLiked(it, prefs) }
+            if (watchlist) {
+                val liked = items.filter { prefs[it.id] != Pref.NOPE && isLiked(it, prefs) }
+                return if (s.trailerOrder == TrailerOrder.DATE) liked.sortedByDescending { it.releaseDate } else liked
+            }
             val nowIndex = today.get(Calendar.YEAR) * 12 + today.get(Calendar.MONTH)
             // Gli scartati li tolgo solo alla fine: così una X non rimescola il resto della giornata.
             val inRange = items.filter { t ->
@@ -321,7 +326,16 @@ class TrailerRepository(context: Context) {
                 TrailerLanguage.ANY -> inRange
             }
             val day = today.get(Calendar.YEAR) * 366 + today.get(Calendar.DAY_OF_YEAR)
-            return dailyPick(byLanguage, s.trailerCount, day) { prefs[it.id] != Pref.NOPE }
+            val picked = dailyPick(byLanguage, s.trailerCount, day) { prefs[it.id] != Pref.NOPE }
+            val ordered = when (s.trailerOrder) {
+                TrailerOrder.POPULARITY -> picked
+                TrailerOrder.DATE -> picked.sortedByDescending { it.releaseDate }
+                // I più popolari vengono estratti spesso: mescolando, non stanno sempre in testa.
+                TrailerOrder.SHUFFLE -> picked.sortedBy { unitRandom(it.id xor ORDER_SALT, day) }
+            }
+            // Con "prima gli italiani" restano davanti qualunque sia l'ordine (ordinamento stabile).
+            return if (s.trailerLanguage == TrailerLanguage.ITALIAN_FIRST) ordered.sortedBy { if (it.language == "it") 0 else 1 }
+            else ordered
         }
 
         /**
@@ -329,7 +343,7 @@ class TrailerRepository(context: Context) {
          * con più probabilità per chi sta in alto. Ogni film ha un numero fisso per quel giorno
          * (dipende solo da id e data) e il suo peso cala con la posizione: vincono i numeri più alti.
          * Lo stesso giorno dà sempre lo stesso gruppo; il giorno dopo cambia.
-         * Il risultato resta nell'ordine di [ranked].
+         * Il risultato resta nell'ordine di [ranked]; l'ordine a schermo lo decide poi [filter].
          */
         fun dailyPick(ranked: List<Trailer>, count: Int, day: Int, allowed: (Trailer) -> Boolean): List<Trailer> {
             val pool = ranked.filter(allowed)

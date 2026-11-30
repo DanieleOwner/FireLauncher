@@ -42,6 +42,7 @@ import dev.firelauncher.data.LauncherSettings
 import dev.firelauncher.data.PlayMode
 import dev.firelauncher.data.SettingsStore
 import dev.firelauncher.data.TrailerLanguage
+import dev.firelauncher.data.TrailerOrder
 import dev.firelauncher.data.TrailerError
 import dev.firelauncher.data.TrailerSource
 import dev.firelauncher.data.UiLanguage
@@ -196,6 +197,27 @@ fun SettingsScreen(
                 }
             },
             key = "trailerLanguage",
+        ),
+        SettingRow(
+            tr("Ordine dei trailer", "Trailer order"),
+            tr(
+                "Per popolarità: i film del momento per primi. Per data: i più recenti per primi. " +
+                    "Mescolati: un ordine diverso ogni giorno, così lo slider non comincia sempre dagli stessi.",
+                "By popularity: the movies of the moment first. By date: the newest first. " +
+                    "Shuffled: a different order every day, so the carousel doesn't always start with the same ones.",
+            ),
+            when (s.trailerOrder) {
+                TrailerOrder.POPULARITY -> tr("Per popolarità", "By popularity")
+                TrailerOrder.DATE -> tr("Per data di uscita", "By release date")
+                TrailerOrder.SHUFFLE -> tr("Mescolati", "Shuffled")
+            },
+            onStep = { d ->
+                onChange {
+                    val all = TrailerOrder.entries
+                    it.copy(trailerOrder = all[(all.indexOf(it.trailerOrder) + d + all.size) % all.size])
+                }
+            },
+            key = "trailerOrder",
         ),
         SettingRow(
             tr("Riproduzione", "Playback"),

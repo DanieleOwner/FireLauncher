@@ -9,5 +9,7 @@
   "max_height": 1080,
   "refresh_hour": 4,
   "ytdlp_update_days": 3,
-  "italian_recheck_days": 7
+  "italian_recheck_days": 7,
+  "block_after": 3,
+  "max_new_per_night": 60
 }
