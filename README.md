@@ -45,7 +45,7 @@ Updates: the published APK checks GitHub once a day; when a new version is out, 
 - Background that follows the selected movie.
 
 **Trailers**
-- Carousel of movies released within a configurable window (default: 18 to 6 months ago), sorted by popularity.
+- Carousel of movies released within a configurable window (default: 18 to 6 months ago), sorted by popularity. When the window holds more trailers than the carousel shows, a different set is drawn every day, with the most popular movies more likely to appear.
 - Italian trailers first: the NAS prefers movies that have an Italian trailer, downloads the Italian version when it exists and re-checks English-only ones weekly. In settings you can show Italian trailers first, Italian only, or any language.
 - Title, plot, genres, runtime and rating from TMDB, in Italian by default.
 - Playback in the small preview window or full screen.

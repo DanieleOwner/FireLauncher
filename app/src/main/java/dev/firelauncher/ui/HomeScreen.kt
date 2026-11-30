@@ -163,10 +163,22 @@ fun HomeScreen(
         if (toast != null) { delay(1800); toast = null }
     }
 
-    // Il launcher non si chiude mai con Indietro: al massimo ferma il trailer o esce dalla watchlist.
+    // Indietro quando hai scorso lo slider: torno al primo trailer (novità o watchlist che sia).
+    var backToFirst by remember { mutableStateOf(0) }
+    LaunchedEffect(backToFirst) {
+        if (backToFirst == 0 || trailers.isEmpty()) return@LaunchedEffect
+        onSelectedChange(0)
+        listState.scrollToItem(0)
+        delay(16)
+        runCatching { thumbFocus[0].requestFocus() }
+    }
+
+    // Il launcher non si chiude mai con Indietro: ferma il trailer, poi torna al primo,
+    // e solo dal primo esce dalla watchlist.
     BackHandler(enabled = true) {
         when {
             playing -> player.stop()
+            showSlider && trailers.isNotEmpty() && index > 0 -> backToFirst++
             watchlist -> onToggleWatchlist()
         }
     }

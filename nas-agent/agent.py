@@ -371,6 +371,8 @@ def _refresh():
                 continue
             folder = os.path.join(MEDIA, str(mid))
             meta = read_meta(folder) if is_complete(folder) else None
+            if meta is not None and italian_pass:
+                update_popularity(folder, meta, m.get("popularity"))
             try:
                 if meta is not None and not meta_outdated(folder) and not italian_upgrade_due(folder, cfg):
                     # Gia' scaricato e niente da ricontrollare.
@@ -502,6 +504,17 @@ def update_texts(folder, details, genres_en):
     if meta is None:
         return
     meta.update(texts(details, genres_en))
+    write_json(os.path.join(folder, "meta.json"), meta)
+
+
+def update_popularity(folder, meta, popularity):
+    """
+    La popolarita' di TMDB cambia ogni giorno: la riallineo a quella appena letta, cosi' l'ordine
+    del manifest segue i film del momento e non quello del giorno in cui ho scaricato il trailer.
+    """
+    if not popularity or meta.get("popularity") == popularity:
+        return
+    meta["popularity"] = popularity
     write_json(os.path.join(folder, "meta.json"), meta)
 
 

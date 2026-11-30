@@ -295,14 +295,21 @@ class TrailerRepository(context: Context) {
 
         /**
          * Novità: intervallo di mesi e numero scelti nelle impostazioni, senza gli scartati.
+         * Se nel periodo ci sono più trailer di quelli da mostrare, ogni giorno se ne pesca un gruppo
+         * diverso (vedi [dailyPick]) invece di fermarsi sempre ai primi.
          * Watchlist: tutti i trailer col cuore, a prescindere da data e numero.
          */
-        fun filter(items: List<Trailer>, s: LauncherSettings, prefs: Map<Int, Pref>, watchlist: Boolean): List<Trailer> {
-            val visible = items.filter { prefs[it.id] != Pref.NOPE }
-            if (watchlist) return visible.filter { isLiked(it, prefs) }
-            val cal = Calendar.getInstance()
-            val nowIndex = cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH)
-            val inRange = visible.filter { t ->
+        fun filter(
+            items: List<Trailer>,
+            s: LauncherSettings,
+            prefs: Map<Int, Pref>,
+            watchlist: Boolean,
+            today: Calendar = Calendar.getInstance(),
+        ): List<Trailer> {
+            if (watchlist) return items.filter { prefs[it.id] != Pref.NOPE && isLiked(it, prefs) }
+            val nowIndex = today.get(Calendar.YEAR) * 12 + today.get(Calendar.MONTH)
+            // Gli scartati li tolgo solo alla fine: così una X non rimescola il resto della giornata.
+            val inRange = items.filter { t ->
                 val rel = t.releaseMonthIndex ?: return@filter false
                 val ago = nowIndex - rel
                 ago in s.monthsTo..s.monthsFrom
@@ -313,7 +320,37 @@ class TrailerRepository(context: Context) {
                 TrailerLanguage.ITALIAN_FIRST -> inRange.sortedBy { if (it.language == "it") 0 else 1 }
                 TrailerLanguage.ANY -> inRange
             }
-            return byLanguage.take(s.trailerCount)
+            val day = today.get(Calendar.YEAR) * 366 + today.get(Calendar.DAY_OF_YEAR)
+            return dailyPick(byLanguage, s.trailerCount, day) { prefs[it.id] != Pref.NOPE }
+        }
+
+        /**
+         * Estrazione del giorno: [count] trailer tra quelli di [ranked] (già in ordine di preferenza),
+         * con più probabilità per chi sta in alto. Ogni film ha un numero fisso per quel giorno
+         * (dipende solo da id e data) e il suo peso cala con la posizione: vincono i numeri più alti.
+         * Lo stesso giorno dà sempre lo stesso gruppo; il giorno dopo cambia.
+         * Il risultato resta nell'ordine di [ranked].
+         */
+        fun dailyPick(ranked: List<Trailer>, count: Int, day: Int, allowed: (Trailer) -> Boolean): List<Trailer> {
+            val pool = ranked.filter(allowed)
+            if (count <= 0 || pool.size <= count) return pool.take(count.coerceAtLeast(0))
+            val keys = HashMap<Int, Double>(ranked.size)
+            ranked.forEachIndexed { rank, t ->
+                // Campionamento pesato senza ripetizioni: chiave = ln(u) / peso, peso = 1 / (posizione + count).
+                keys[t.id] = Math.log(unitRandom(t.id, day)) * (rank + count)
+            }
+            val winners = pool.sortedByDescending { keys.getValue(it.id) }.take(count).mapTo(HashSet()) { it.id }
+            return pool.filter { it.id in winners }
+        }
+
+        /** Numero in (0, 1] che dipende solo da film e giorno (mescolatura SplitMix64). */
+        private fun unitRandom(id: Int, day: Int): Double {
+            var z = (id.toLong() shl 32) xor day.toLong()
+            z += -0x61c8864680b583ebL
+            z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
+            z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
+            z = z xor (z ushr 31)
+            return ((z ushr 11) + 1) / 9007199254740992.0
         }
     }
 }
