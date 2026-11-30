@@ -92,6 +92,7 @@ class YoutubeCatalog(private val apiKey: String) {
                     .put("original_title", d.optString("original_title"))
                     .put("release_date", d.optString("release_date").ifBlank { m.optString("release_date") })
                     .put("rating", d.optDouble("vote_average", 0.0))
+                    .put("votes", d.optInt("vote_count", 0))
                     .put("runtime", d.optInt("runtime", 0))
                     .put("popularity", m.optDouble("popularity", 0.0))
                     .put("lang", trailers.first().optString("iso_639_1"))

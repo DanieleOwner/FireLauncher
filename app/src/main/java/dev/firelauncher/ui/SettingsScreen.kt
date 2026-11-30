@@ -202,13 +202,16 @@ fun SettingsScreen(
             tr("Ordine dei trailer", "Trailer order"),
             tr(
                 "Per popolarità: i film del momento per primi. Per data: i più recenti per primi. " +
+                    "Per voto: i meglio votati su TMDB per primi, tenendo conto di quante persone hanno votato. " +
                     "Mescolati: un ordine diverso ogni giorno, così lo slider non comincia sempre dagli stessi.",
                 "By popularity: the movies of the moment first. By date: the newest first. " +
+                    "By rating: the best rated on TMDB first, weighted by how many people voted. " +
                     "Shuffled: a different order every day, so the carousel doesn't always start with the same ones.",
             ),
             when (s.trailerOrder) {
                 TrailerOrder.POPULARITY -> tr("Per popolarità", "By popularity")
                 TrailerOrder.DATE -> tr("Per data di uscita", "By release date")
+                TrailerOrder.RATING -> tr("Per voto", "By rating")
                 TrailerOrder.SHUFFLE -> tr("Mescolati", "Shuffled")
             },
             onStep = { d ->

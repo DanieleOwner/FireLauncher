@@ -427,7 +427,7 @@ def _refresh():
             put_back(left_aside(folder))  # resti di una sostituzione interrotta a meta'
             meta = read_meta(folder) if is_complete(folder) else None
             if meta is not None and italian_pass:
-                update_popularity(folder, meta, m.get("popularity"))
+                update_stats(folder, meta, m)
             try:
                 if meta is not None and not meta_outdated(folder) and not italian_upgrade_due(folder, cfg):
                     # Gia' scaricato e niente da ricontrollare.
@@ -523,6 +523,7 @@ def _refresh():
                 "original_title": d.get("original_title"),
                 "release_date": d.get("release_date") or m.get("release_date"),
                 "rating": round(d.get("vote_average") or 0, 1),
+                "votes": d.get("vote_count") or 0,
                 "runtime": d.get("runtime") or 0,
                 "popularity": d.get("popularity") or m.get("popularity") or 0,
                 "lang": trailer.get("iso_639_1") or "",
@@ -591,14 +592,21 @@ def update_texts(folder, details, genres_en):
     write_json(os.path.join(folder, "meta.json"), meta)
 
 
-def update_popularity(folder, meta, popularity):
+def update_stats(folder, meta, movie):
     """
-    La popolarita' di TMDB cambia ogni giorno: la riallineo a quella appena letta, cosi' l'ordine
-    del manifest segue i film del momento e non quello del giorno in cui ho scaricato il trailer.
+    Popolarita', voto e numero di voti di TMDB cambiano ogni giorno: li riallineo a quelli appena
+    letti, cosi' il manifest segue i film del momento e non il giorno in cui ho scaricato il trailer.
+    Il numero di voti serve al launcher per non mettere in cima un 9 dato da quattro persone.
     """
-    if not popularity or meta.get("popularity") == popularity:
+    fresh = {}
+    if movie.get("popularity"):
+        fresh["popularity"] = movie["popularity"]
+    if movie.get("vote_count"):
+        fresh["votes"] = movie["vote_count"]
+        fresh["rating"] = round(movie.get("vote_average") or 0, 1)
+    if all(meta.get(k) == v for k, v in fresh.items()):
         return
-    meta["popularity"] = popularity
+    meta.update(fresh)
     write_json(os.path.join(folder, "meta.json"), meta)
 
 

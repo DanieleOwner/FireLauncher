@@ -11,8 +11,8 @@ enum class PlayMode { WINDOW, FULLSCREEN }
 /** Quali trailer mostrare in base alla lingua. */
 enum class TrailerLanguage { ITALIAN_FIRST, ITALIAN_ONLY, ANY }
 
-/** In che ordine compaiono i trailer nello slider: i più popolari, i più recenti, o mescolati ogni giorno. */
-enum class TrailerOrder { POPULARITY, DATE, SHUFFLE }
+/** In che ordine compaiono i trailer nello slider: i più popolari, i più recenti, i più votati, o mescolati ogni giorno. */
+enum class TrailerOrder { POPULARITY, DATE, RATING, SHUFFLE }
 
 /** Lingua dell'interfaccia del launcher (titoli e trame restano quelli di TMDB). */
 enum class UiLanguage { IT, EN }

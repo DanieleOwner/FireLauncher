@@ -35,6 +35,8 @@ data class Trailer(
     val genresEn: List<String>,
     /** Solo modalità YouTube: altri trailer dello stesso film, se il primo non è disponibile. */
     val videoAlternatives: List<String> = emptyList(),
+    /** Quante persone hanno votato su TMDB; 0 se l'elenco non lo dice (servizio NAS non aggiornato). */
+    val votes: Int = 0,
 ) {
     val isYoutube: Boolean get() = videoUrl.startsWith(YOUTUBE_PREFIX)
 
@@ -277,6 +279,7 @@ class TrailerRepository(context: Context) {
                 videoAlternatives = o.optJSONArray("video_alternatives")?.let { a ->
                     (0 until a.length()).map { a.getString(it) }
                 } ?: emptyList(),
+                votes = o.optInt("votes", 0),
             )
         }
         return items to root.optString("generated").ifBlank { null }
@@ -288,6 +291,8 @@ class TrailerRepository(context: Context) {
         private const val CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000L
         /** Rende l'ordine mescolato indipendente dai numeri usati per l'estrazione. */
         private const val ORDER_SALT = 0x5bd1e995
+        /** Voti "di partenza" alla media generale nel voto pesato: più è alto, più servono votanti per emergere. */
+        private const val RATING_PRIOR_VOTES = 300.0
 
         /**
          * Le preferenze dell'app (sincronizzate col NAS) sono l'unica fonte: niente ripiego sul flag
@@ -310,7 +315,11 @@ class TrailerRepository(context: Context) {
         ): List<Trailer> {
             if (watchlist) {
                 val liked = items.filter { prefs[it.id] != Pref.NOPE && isLiked(it, prefs) }
-                return if (s.trailerOrder == TrailerOrder.DATE) liked.sortedByDescending { it.releaseDate } else liked
+                return when (s.trailerOrder) {
+                    TrailerOrder.DATE -> liked.sortedByDescending { it.releaseDate }
+                    TrailerOrder.RATING -> liked.sortedByDescending(weightedRating(items))
+                    else -> liked
+                }
             }
             val nowIndex = today.get(Calendar.YEAR) * 12 + today.get(Calendar.MONTH)
             // Gli scartati li tolgo solo alla fine: così una X non rimescola il resto della giornata.
@@ -330,6 +339,7 @@ class TrailerRepository(context: Context) {
             val ordered = when (s.trailerOrder) {
                 TrailerOrder.POPULARITY -> picked
                 TrailerOrder.DATE -> picked.sortedByDescending { it.releaseDate }
+                TrailerOrder.RATING -> picked.sortedByDescending(weightedRating(items))
                 // I più popolari vengono estratti spesso: mescolando, non stanno sempre in testa.
                 TrailerOrder.SHUFFLE -> picked.sortedBy { unitRandom(it.id xor ORDER_SALT, day) }
             }
@@ -355,6 +365,20 @@ class TrailerRepository(context: Context) {
             }
             val winners = pool.sortedByDescending { keys.getValue(it.id) }.take(count).mapTo(HashSet()) { it.id }
             return pool.filter { it.id in winners }
+        }
+
+        /**
+         * Voto pesato per numero di votanti, come nelle classifiche "migliori film": ogni film parte
+         * dalla media generale e se ne allontana man mano che raccoglie voti. Con [RATING_PRIOR_VOTES]
+         * voti conta per metà il suo voto e per metà la media; con pochi voti resta vicino alla media,
+         * così un 9 dato da quattro persone non scavalca un 8 dato da migliaia.
+         * Se l'elenco non riporta i votanti si ripiega sul voto semplice.
+         */
+        fun weightedRating(all: List<Trailer>): (Trailer) -> Double {
+            val rated = all.filter { it.votes > 0 }
+            if (rated.isEmpty()) return { it.rating }
+            val mean = rated.sumOf { it.rating * it.votes } / rated.sumOf { it.votes.toDouble() }
+            return { t -> (t.votes * t.rating + RATING_PRIOR_VOTES * mean) / (t.votes + RATING_PRIOR_VOTES) }
         }
 
         /** Numero in (0, 1] che dipende solo da film e giorno (mescolatura SplitMix64). */
